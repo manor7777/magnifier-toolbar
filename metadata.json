@@ -1,0 +1,9 @@
+{
+  "uuid": "magnifier-toolbar@manor7777.github.io",
+  "name": "Magnifier Toolbar",
+  "description": "A Windows-Magnifier-style floating toolbar for GNOME's built-in screen magnifier: zoom in/out, a live zoom percentage, view modes (full screen, lens, docked), invert colors and close. Remembers where you put it.",
+  "shell-version": ["48", "49", "50"],
+  "settings-schema": "org.gnome.shell.extensions.magnifier-toolbar",
+  "url": "https://github.com/manor7777/magnifier-toolbar",
+  "version-name": "0.1.0"
+}

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Windows-Magnifier-style control for GNOME's built-in magnifier.
+# Usage: magnify in|out|toggle|off|set <factor>
+APP=org.gnome.desktop.a11y.applications
+MAG=org.gnome.desktop.a11y.magnifier
+STEP=0.25   # Windows default is 100%; change to taste
+MIN=1.0; MAX=32.0
+
+enabled=$(gsettings get $APP screen-magnifier-enabled)
+f=$(gsettings get $MAG mag-factor)
+
+clamp() { awk -v v="$1" -v lo=$MIN -v hi=$MAX 'BEGIN{print (v<lo?lo:(v>hi?hi:v))}'; }
+step()  { awk -v f="$f" -v s="$1" 'BEGIN{print f+s}'; }
+
+case "$1" in
+  in)
+    if [ "$enabled" = false ]; then
+      # start at current factor, but never at 1.0 (would look like nothing happened)
+      awk -v f="$f" 'BEGIN{exit !(f<=1.0)}' && gsettings set $MAG mag-factor 1.5
+      gsettings set $APP screen-magnifier-enabled true
+    else
+      gsettings set $MAG mag-factor "$(clamp "$(step $STEP)")"
+    fi ;;
+  out)
+    [ "$enabled" = false ] && exit 0
+    new=$(step -$STEP)
+    if awk -v n="$new" 'BEGIN{exit !(n<=1.0)}'; then
+      gsettings set $APP screen-magnifier-enabled false
+    else
+      gsettings set $MAG mag-factor "$new"
+    fi ;;
+  toggle)
+    [ "$enabled" = true ] && v=false || v=true
+    gsettings set $APP screen-magnifier-enabled $v ;;
+  off) gsettings set $APP screen-magnifier-enabled false ;;
+  set) gsettings set $MAG mag-factor "$(clamp "$2")"
+       gsettings set $APP screen-magnifier-enabled true ;;
+  *) echo "usage: magnify in|out|toggle|off|set <factor>"; exit 1 ;;
+esac

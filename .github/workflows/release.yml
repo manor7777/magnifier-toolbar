@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y libglib2.0-bin zip
+
+      - name: Check metadata matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver=$(python3 -c "import json;print(json.load(open('metadata.json'))['version-name'])")
+          if [ "$tag" != "$ver" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match metadata.json version-name ($ver)"; exit 1
+          fi
+
+      - name: Validate schema and metadata
+        run: |
+          python3 -m json.tool metadata.json >/dev/null
+          glib-compile-schemas --strict --dry-run schemas
+
+      - name: Build extension zip
+        run: make pack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magnifier-toolbar
+          path: "*.zip"
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" ./*.zip \
+            --title "Magnifier Toolbar $GITHUB_REF_NAME" \
+            --generate-notes

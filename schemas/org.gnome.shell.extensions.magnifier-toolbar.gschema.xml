@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.magnifier-toolbar"
+          path="/org/gnome/shell/extensions/magnifier-toolbar/">
+    <key name="position" type="(ii)">
+      <default>(-1, -1)</default>
+      <summary>Toolbar position</summary>
+      <description>Last x, y position of the toolbar. (-1, -1) means "not placed yet" (top centre).</description>
+    </key>
+  </schema>
+</schemalist>
