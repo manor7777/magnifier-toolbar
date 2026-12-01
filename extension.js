@@ -35,6 +35,9 @@ export default class MagnifierToolbar extends Extension {
         this._grip = new St.Label({text: '⠿', style_class: 'mag-grip', reactive: true, track_hover: true,
             y_align: Clutter.ActorAlign.CENTER});
         this._actor.add_child(this._grip);
+        // Windows-style magnification toggle: 100% <-> last magnification
+        this._toggleBtn = mkBtn('1:1', 'mag-toggle', () => this._toggleZoom());
+        this._actor.add_child(this._toggleBtn);
         this._actor.add_child(mkBtn('−', '', () => this._zoom(-1)));
         this._zoomLabel = new St.Label({style_class: 'mag-zoom', y_align: Clutter.ActorAlign.CENTER});
         this._actor.add_child(this._zoomLabel);
@@ -170,10 +173,20 @@ export default class MagnifierToolbar extends Extension {
 
     _refresh() {
         if (!this._actor) return;
-        this._zoomLabel.text = `${Math.round(this._mag.get_double('mag-factor') * 100)}%`;
+        const f = this._mag.get_double('mag-factor');
+        if (f > MIN) this._lastFactor = f;           // remember the last real magnification
+        if (f > MIN) this._toggleBtn.remove_style_class_name('mag-on');
+        else this._toggleBtn.add_style_class_name('mag-on');   // highlighted = paused at 100%
+        this._zoomLabel.text = `${Math.round(f * 100)}%`;
         this._viewBtn.label = VIEWS[this._currentView()].label;
         if (this._mag.get_boolean('invert-lightness')) this._invertBtn.add_style_class_name('mag-on');
         else this._invertBtn.remove_style_class_name('mag-on');
+    }
+
+    _toggleZoom() {
+        const f = this._mag.get_double('mag-factor');
+        if (f > MIN) this._mag.set_double('mag-factor', MIN);
+        else this._mag.set_double('mag-factor', this._lastFactor ?? 2.0);
     }
 
     _zoom(dir) {

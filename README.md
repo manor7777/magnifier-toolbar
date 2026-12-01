@@ -5,14 +5,15 @@
 GNOME already ships a good magnifier, but it's buried: you have to dig through the Accessibility menu to turn it on, and there's no way to see or change the zoom level. This extension adds the missing control surface, a small always-on-top toolbar that appears whenever the magnifier is on.
 
 ```
-┌──────────────────────────────────────────────────────┐
-│ ⠿   [ − ]   200%   [ + ]   [ Full screen ]   [ ◐ ]  [ ✕ ] │
-└──────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│ ⠿  [1:1]  [ − ]   200%   [ + ]   [ Full screen ]   [ ◐ ]  [ ✕ ] │
+└──────────────────────────────────────────────────────────────┘
 ```
 
 | Control | What it does |
 |---|---|
 | **⠿** grip | Drag to move the toolbar. It remembers where you left it. |
+| **1:1** | Toggle between 100 % and your last magnification (highlighted while paused at 100 %), like Windows' magnification toggle. The toolbar stays put so you can click it again to zoom back. |
 | **−** / **+** | Zoom out / in (25 % steps up to 200 %, then 50 %, then 100 %), from 100 % to 3200 %. |
 | **200 %** | Live zoom level. |
 | **Full screen / Lens / Docked** | Click to cycle the magnifier's view mode. |

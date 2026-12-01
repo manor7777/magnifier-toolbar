@@ -5,5 +5,5 @@
   "shell-version": ["48", "49", "50"],
   "settings-schema": "org.gnome.shell.extensions.magnifier-toolbar",
   "url": "https://github.com/manor7777/magnifier-toolbar",
-  "version-name": "0.1.0"
+  "version-name": "0.2.0"
 }
