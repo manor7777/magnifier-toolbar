@@ -14,7 +14,7 @@ GNOME already ships a good magnifier, but it's buried: you have to dig through t
 |---|---|
 | **⠿** grip | Drag to move the toolbar. It remembers where you left it. |
 | **1:1** | Toggle between 100 % and your last magnification (highlighted while paused at 100 %), like Windows' magnification toggle. The toolbar stays put so you can click it again to zoom back. |
-| **−** / **+** | Zoom out / in (25 % steps up to 200 %, then 50 %, then 100 %), from 100 % to 3200 %. |
+| **−** / **+** | Zoom out / in through fixed stops: 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600 … 3200 %. In and out use the same stops, so **+** then **−** always takes you back where you were; a zoom level set elsewhere snaps to the next stop in the direction you clicked. |
 | **200 %** | Live zoom level. |
 | **Full screen / Lens / Docked** | Click to cycle the magnifier's view mode. |
 | **◐** | Invert colours (lightness). |
@@ -54,13 +54,13 @@ Log out and back in once. After that, edits show up on your next login (Wayland 
 
 ## Turning the magnifier on quickly
 
-The toolbar appears whenever the magnifier is enabled, so all you need is a fast way to enable it. [`scripts/magnify`](scripts/magnify) is a small helper that does that, plus keyboard zoom:
+The toolbar appears whenever the magnifier is enabled, so all you need is a fast way to enable it. [`scripts/magnify`](scripts/magnify) is a small helper that does that, plus keyboard zoom. `in` and `out` step through the same zoom stops as the toolbar's **−** / **+**.
 
 ```bash
 install -Dm755 scripts/magnify ~/.local/bin/magnify
 
 magnify in        # turn on (if off) / zoom in one step
-magnify out       # zoom out; turns off at 100%
+magnify out       # zoom out one step; turns off at 100%
 magnify toggle    # on/off
 magnify set 3     # jump to 300%
 ```

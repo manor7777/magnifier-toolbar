@@ -12,10 +12,18 @@ const VIEWS = [
     {label: 'Docked',      lens: false, pos: 'top-half'},
 ];
 
+// Zoom stops: finer when low, coarser when high (like Windows' 25% -> 100%).
+// Zooming in and out walk the same ladder, so + then − always returns to where you were.
+// Keep in sync with STOPS in scripts/magnify.
+const STOPS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5];
+for (let s = 4; s <= MAX; s++) STOPS.push(s);
+const EPS = 1e-6;
+
+// Next stop strictly above (dir > 0) or below (dir < 0) f; a factor set elsewhere
+// (e.g. 2.2 from Settings) snaps to the neighbouring stop in the requested direction.
 function stepFor(f, dir) {
-    // finer steps when low, coarser when high (like Windows' 25% -> 100%)
-    const s = f < 2 ? 0.25 : f < 4 ? 0.5 : 1.0;
-    return dir > 0 ? f + s : f - s;
+    if (dir > 0) return STOPS.find(s => s > f + EPS) ?? MAX;
+    return STOPS.findLast(s => s < f - EPS) ?? MIN;
 }
 
 export default class MagnifierToolbar extends Extension {
