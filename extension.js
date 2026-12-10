@@ -39,7 +39,9 @@ export default class MagnifierToolbar extends Extension {
             return b;
         };
 
-        this._actor = new St.BoxLayout({style_class: 'mag-toolbar', reactive: true, visible: false});
+        // Starts hidden and transparent: it is only shown at full opacity once _place() has
+        // positioned it, so it never flashes at (0, 0).
+        this._actor = new St.BoxLayout({style_class: 'mag-toolbar', reactive: true, visible: false, opacity: 0});
         this._grip = new St.Label({text: '⠿', style_class: 'mag-grip', reactive: true, track_hover: true,
             y_align: Clutter.ActorAlign.CENTER});
         this._actor.add_child(this._grip);
@@ -125,12 +127,15 @@ export default class MagnifierToolbar extends Extension {
         if (!on) return;
         this._refresh();
         if (!this._positioned) {
+            // Visible (so it is mapped and styled and has a real preferred size) but still
+            // at opacity 0 until the idle callback has placed it.
             if (this._idle) GLib.source_remove(this._idle);
             this._idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                 this._idle = 0;
                 if (!this._actor) return GLib.SOURCE_REMOVE;
                 this._place();
                 this._positioned = true;
+                this._actor.opacity = 255;
                 return GLib.SOURCE_REMOVE;
             });
         }
