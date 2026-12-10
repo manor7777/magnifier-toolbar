@@ -72,6 +72,8 @@ export default class MagnifierToolbar extends Extension {
         this._ids.push([Main.layoutManager, Main.layoutManager.connect('monitors-changed', () => {
             if (this._positioned && this._actor) this._place();
         })]);
+        // Persisted, because extensions are disabled/re-enabled on every screen lock.
+        this._lastFactor = this._settings.get_double('last-factor');
         this._sync();
     }
 
@@ -182,7 +184,10 @@ export default class MagnifierToolbar extends Extension {
     _refresh() {
         if (!this._actor) return;
         const f = this._mag.get_double('mag-factor');
-        if (f > MIN) this._lastFactor = f;           // remember the last real magnification
+        if (f > MIN && Math.abs(f - this._lastFactor) > EPS) {   // remember the last real magnification
+            this._lastFactor = f;
+            this._settings.set_double('last-factor', f);
+        }
         if (f > MIN) this._toggleBtn.remove_style_class_name('mag-on');
         else this._toggleBtn.add_style_class_name('mag-on');   // highlighted = paused at 100%
         this._zoomLabel.text = `${Math.round(f * 100)}%`;
@@ -194,7 +199,7 @@ export default class MagnifierToolbar extends Extension {
     _toggleZoom() {
         const f = this._mag.get_double('mag-factor');
         if (f > MIN) this._mag.set_double('mag-factor', MIN);
-        else this._mag.set_double('mag-factor', this._lastFactor ?? 2.0);
+        else this._mag.set_double('mag-factor', this._lastFactor > MIN ? this._lastFactor : 2.0);
     }
 
     _zoom(dir) {

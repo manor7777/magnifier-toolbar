@@ -13,7 +13,7 @@ GNOME already ships a good magnifier, but it's buried: you have to dig through t
 | Control | What it does |
 |---|---|
 | **⠿** grip | Drag to move the toolbar. It remembers where you left it. |
-| **1:1** | Toggle between 100 % and your last magnification (highlighted while paused at 100 %), like Windows' magnification toggle. The toolbar stays put so you can click it again to zoom back. |
+| **1:1** | Toggle between 100 % and your last magnification (highlighted while paused at 100 %), like Windows' magnification toggle. The toolbar stays put so you can click it again to zoom back. Your last magnification is saved, so it survives locking the screen and logging out. |
 | **−** / **+** | Zoom out / in through fixed stops: 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600 … 3200 %. In and out use the same stops, so **+** then **−** always takes you back where you were; a zoom level set elsewhere snaps to the next stop in the direction you clicked. |
 | **200 %** | Live zoom level. |
 | **Full screen / Lens / Docked** | Click to cycle the magnifier's view mode. |
