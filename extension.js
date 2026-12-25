@@ -2,7 +2,10 @@ import St from 'gi://St';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
+import GObject from 'gi://GObject';
+import Atk from 'gi://Atk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const MIN = 1.0, MAX = 32.0;
@@ -12,11 +15,53 @@ const VIEWS = [
     {label: 'Docked',      lens: false, pos: 'top-half'},
 ];
 
+// Zoom stops: finer when low, coarser when high (like Windows' 25% -> 100%).
+// Zooming in and out walk the same ladder, so + then − always returns to where you were.
+// Keep in sync with STOPS in scripts/magnify.
+const STOPS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5];
+for (let s = 4; s <= MAX; s++) STOPS.push(s);
+const EPS = 1e-6;
+
+// Next stop strictly above (dir > 0) or below (dir < 0) f; a factor set elsewhere
+// (e.g. 2.2 from Settings) snaps to the neighbouring stop in the requested direction.
 function stepFor(f, dir) {
-    // finer steps when low, coarser when high (like Windows' 25% -> 100%)
-    const s = f < 2 ? 0.25 : f < 4 ? 0.5 : 1.0;
-    return dir > 0 ? f + s : f - s;
+    if (dir > 0) return STOPS.find(s => s > f + EPS) ?? MAX;
+    return STOPS.findLast(s => s < f - EPS) ?? MIN;
 }
+
+// Optional panel icon: click (or Enter/Space) turns the magnifier on and off.
+// Dimmed while the magnifier is off.
+const PanelIcon = GObject.registerClass(
+class MagnifierPanelIcon extends PanelMenu.Button {
+    _init(onToggle) {
+        super._init(0.5, 'Magnifier', true);   // true = no menu
+        this.accessible_role = Atk.Role.TOGGLE_BUTTON;
+        this._icon = new St.Icon({icon_name: 'zoom-in-symbolic', style_class: 'system-status-icon'});
+        this.add_child(this._icon);
+        this.connect('button-press-event', (_a, ev) => {
+            if (ev.get_button() !== Clutter.BUTTON_PRIMARY) return Clutter.EVENT_PROPAGATE;
+            onToggle();
+            return Clutter.EVENT_STOP;
+        });
+        this.connect('touch-event', (_a, ev) => {
+            if (ev.type() !== Clutter.EventType.TOUCH_BEGIN) return Clutter.EVENT_PROPAGATE;
+            onToggle();
+            return Clutter.EVENT_STOP;
+        });
+        this.connect('key-press-event', (_a, ev) => {
+            if (![Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space].includes(ev.get_key_symbol()))
+                return Clutter.EVENT_PROPAGATE;
+            onToggle();
+            return Clutter.EVENT_STOP;
+        });
+    }
+
+    setOn(on) {
+        this._icon.opacity = on ? 255 : 110;
+        if (on) this.add_accessible_state(Atk.StateType.CHECKED);
+        else this.remove_accessible_state(Atk.StateType.CHECKED);
+    }
+});
 
 export default class MagnifierToolbar extends Extension {
     enable() {
@@ -31,7 +76,9 @@ export default class MagnifierToolbar extends Extension {
             return b;
         };
 
-        this._actor = new St.BoxLayout({style_class: 'mag-toolbar', reactive: true, visible: false});
+        // Starts hidden and transparent: it is only shown at full opacity once _place() has
+        // positioned it, so it never flashes at (0, 0).
+        this._actor = new St.BoxLayout({style_class: 'mag-toolbar', reactive: true, visible: false, opacity: 0});
         this._grip = new St.Label({text: '⠿', style_class: 'mag-grip', reactive: true, track_hover: true,
             y_align: Clutter.ActorAlign.CENTER});
         this._actor.add_child(this._grip);
@@ -64,6 +111,10 @@ export default class MagnifierToolbar extends Extension {
         this._ids.push([Main.layoutManager, Main.layoutManager.connect('monitors-changed', () => {
             if (this._positioned && this._actor) this._place();
         })]);
+        // Persisted, because extensions are disabled/re-enabled on every screen lock.
+        this._lastFactor = this._settings.get_double('last-factor');
+        this._ids.push([this._settings, this._settings.connect('changed::show-panel-icon', () => this._syncPanelIcon())]);
+        this._syncPanelIcon();
         this._sync();
     }
 
@@ -72,12 +123,38 @@ export default class MagnifierToolbar extends Extension {
         this._ids = null;
         if (this._idle) { GLib.source_remove(this._idle); this._idle = 0; }
         this._dragEnd();
+        this._panelIcon?.destroy();
+        this._panelIcon = null;
         if (this._actor) {
             Main.layoutManager.removeChrome(this._actor);
             this._actor.destroy();
             this._actor = null;
         }
         this._app = this._mag = this._settings = null;
+    }
+
+    _syncPanelIcon() {
+        const show = this._settings.get_boolean('show-panel-icon');
+        if (show && !this._panelIcon) {
+            this._panelIcon = new PanelIcon(() => this._toggleMagnifier());
+            this._panelIcon.setOn(this._app.get_boolean('screen-magnifier-enabled'));
+            // Sit just after GNOME's accessibility icon: that one appears when the magnifier turns
+            // on, and would otherwise push ours out from under the pointer.
+            const a11y = Main.panel.statusArea.a11y?.container;
+            const index = Main.panel._rightBox.get_children().indexOf(a11y) + 1;
+            Main.panel.addToStatusArea(this.uuid, this._panelIcon, index, 'right');
+        } else if (!show && this._panelIcon) {
+            this._panelIcon.destroy();
+            this._panelIcon = null;
+        }
+    }
+
+    _toggleMagnifier() {
+        const on = !this._app.get_boolean('screen-magnifier-enabled');
+        // At 100% turning it on would look like nothing happened
+        if (on && this._mag.get_double('mag-factor') <= MIN)
+            this._mag.set_double('mag-factor', this._lastFactor > MIN ? this._lastFactor : 2.0);
+        this._app.set_boolean('screen-magnifier-enabled', on);
     }
 
     _dragBegin(ev) {
@@ -112,15 +189,19 @@ export default class MagnifierToolbar extends Extension {
     _sync() {
         const on = this._app.get_boolean('screen-magnifier-enabled');
         this._actor.visible = on;
+        this._panelIcon?.setOn(on);
         if (!on) return;
         this._refresh();
         if (!this._positioned) {
+            // Visible (so it is mapped and styled and has a real preferred size) but still
+            // at opacity 0 until the idle callback has placed it.
             if (this._idle) GLib.source_remove(this._idle);
             this._idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                 this._idle = 0;
                 if (!this._actor) return GLib.SOURCE_REMOVE;
                 this._place();
                 this._positioned = true;
+                this._actor.opacity = 255;
                 return GLib.SOURCE_REMOVE;
             });
         }
@@ -174,7 +255,10 @@ export default class MagnifierToolbar extends Extension {
     _refresh() {
         if (!this._actor) return;
         const f = this._mag.get_double('mag-factor');
-        if (f > MIN) this._lastFactor = f;           // remember the last real magnification
+        if (f > MIN && Math.abs(f - this._lastFactor) > EPS) {   // remember the last real magnification
+            this._lastFactor = f;
+            this._settings.set_double('last-factor', f);
+        }
         if (f > MIN) this._toggleBtn.remove_style_class_name('mag-on');
         else this._toggleBtn.add_style_class_name('mag-on');   // highlighted = paused at 100%
         this._zoomLabel.text = `${Math.round(f * 100)}%`;
@@ -186,7 +270,7 @@ export default class MagnifierToolbar extends Extension {
     _toggleZoom() {
         const f = this._mag.get_double('mag-factor');
         if (f > MIN) this._mag.set_double('mag-factor', MIN);
-        else this._mag.set_double('mag-factor', this._lastFactor ?? 2.0);
+        else this._mag.set_double('mag-factor', this._lastFactor > MIN ? this._lastFactor : 2.0);
     }
 
     _zoom(dir) {
