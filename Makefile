@@ -8,7 +8,7 @@ schemas:
 # Build the zip that gets attached to releases / installed with gnome-extensions
 pack: schemas
 	rm -f $(UUID).zip
-	zip -j -q $(UUID).zip metadata.json extension.js stylesheet.css
+	zip -j -q $(UUID).zip metadata.json extension.js prefs.js stylesheet.css
 	zip -q $(UUID).zip schemas/*.gschema.xml schemas/gschemas.compiled
 	@echo "built $(UUID).zip"
 

@@ -7,5 +7,10 @@
       <summary>Toolbar position</summary>
       <description>Last x, y position of the toolbar. (-1, -1) means "not placed yet" (top centre).</description>
     </key>
+    <key name="show-panel-icon" type="b">
+      <default>false</default>
+      <summary>Show panel icon</summary>
+      <description>Show an icon in the panel that turns the magnifier on and off.</description>
+    </key>
   </schema>
 </schemalist>

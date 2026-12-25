@@ -2,7 +2,10 @@ import St from 'gi://St';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
+import GObject from 'gi://GObject';
+import Atk from 'gi://Atk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const MIN = 1.0, MAX = 32.0;
@@ -17,6 +20,40 @@ function stepFor(f, dir) {
     const s = f < 2 ? 0.25 : f < 4 ? 0.5 : 1.0;
     return dir > 0 ? f + s : f - s;
 }
+
+// Optional panel icon: click (or Enter/Space) turns the magnifier on and off.
+// Dimmed while the magnifier is off.
+const PanelIcon = GObject.registerClass(
+class MagnifierPanelIcon extends PanelMenu.Button {
+    _init(onToggle) {
+        super._init(0.5, 'Magnifier', true);   // true = no menu
+        this.accessible_role = Atk.Role.TOGGLE_BUTTON;
+        this._icon = new St.Icon({icon_name: 'zoom-in-symbolic', style_class: 'system-status-icon'});
+        this.add_child(this._icon);
+        this.connect('button-press-event', (_a, ev) => {
+            if (ev.get_button() !== Clutter.BUTTON_PRIMARY) return Clutter.EVENT_PROPAGATE;
+            onToggle();
+            return Clutter.EVENT_STOP;
+        });
+        this.connect('touch-event', (_a, ev) => {
+            if (ev.type() !== Clutter.EventType.TOUCH_BEGIN) return Clutter.EVENT_PROPAGATE;
+            onToggle();
+            return Clutter.EVENT_STOP;
+        });
+        this.connect('key-press-event', (_a, ev) => {
+            if (![Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space].includes(ev.get_key_symbol()))
+                return Clutter.EVENT_PROPAGATE;
+            onToggle();
+            return Clutter.EVENT_STOP;
+        });
+    }
+
+    setOn(on) {
+        this._icon.opacity = on ? 255 : 110;
+        if (on) this.add_accessible_state(Atk.StateType.CHECKED);
+        else this.remove_accessible_state(Atk.StateType.CHECKED);
+    }
+});
 
 export default class MagnifierToolbar extends Extension {
     enable() {
@@ -64,6 +101,8 @@ export default class MagnifierToolbar extends Extension {
         this._ids.push([Main.layoutManager, Main.layoutManager.connect('monitors-changed', () => {
             if (this._positioned && this._actor) this._place();
         })]);
+        this._ids.push([this._settings, this._settings.connect('changed::show-panel-icon', () => this._syncPanelIcon())]);
+        this._syncPanelIcon();
         this._sync();
     }
 
@@ -72,12 +111,38 @@ export default class MagnifierToolbar extends Extension {
         this._ids = null;
         if (this._idle) { GLib.source_remove(this._idle); this._idle = 0; }
         this._dragEnd();
+        this._panelIcon?.destroy();
+        this._panelIcon = null;
         if (this._actor) {
             Main.layoutManager.removeChrome(this._actor);
             this._actor.destroy();
             this._actor = null;
         }
         this._app = this._mag = this._settings = null;
+    }
+
+    _syncPanelIcon() {
+        const show = this._settings.get_boolean('show-panel-icon');
+        if (show && !this._panelIcon) {
+            this._panelIcon = new PanelIcon(() => this._toggleMagnifier());
+            this._panelIcon.setOn(this._app.get_boolean('screen-magnifier-enabled'));
+            // Sit just after GNOME's accessibility icon: that one appears when the magnifier turns
+            // on, and would otherwise push ours out from under the pointer.
+            const a11y = Main.panel.statusArea.a11y?.container;
+            const index = Main.panel._rightBox.get_children().indexOf(a11y) + 1;
+            Main.panel.addToStatusArea(this.uuid, this._panelIcon, index, 'right');
+        } else if (!show && this._panelIcon) {
+            this._panelIcon.destroy();
+            this._panelIcon = null;
+        }
+    }
+
+    _toggleMagnifier() {
+        const on = !this._app.get_boolean('screen-magnifier-enabled');
+        // At 100% turning it on would look like nothing happened
+        if (on && this._mag.get_double('mag-factor') <= MIN)
+            this._mag.set_double('mag-factor', this._lastFactor ?? 1.5);
+        this._app.set_boolean('screen-magnifier-enabled', on);
     }
 
     _dragBegin(ev) {
@@ -112,6 +177,7 @@ export default class MagnifierToolbar extends Extension {
     _sync() {
         const on = this._app.get_boolean('screen-magnifier-enabled');
         this._actor.visible = on;
+        this._panelIcon?.setOn(on);
         if (!on) return;
         this._refresh();
         if (!this._positioned) {

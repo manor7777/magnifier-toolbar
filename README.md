@@ -54,7 +54,19 @@ Log out and back in once. After that, edits show up on your next login (Wayland 
 
 ## Turning the magnifier on quickly
 
-The toolbar appears whenever the magnifier is enabled, so all you need is a fast way to enable it. [`scripts/magnify`](scripts/magnify) is a small helper that does that, plus keyboard zoom:
+The toolbar appears whenever the magnifier is enabled, so all you need is a fast way to enable it.
+
+### Panel icon
+
+Turn on **Show panel icon** in the extension's settings to get a magnifier icon in the panel. Click it to turn the magnifier on or off; it's dimmed while the magnifier is off. The icon is off by default.
+
+```bash
+gnome-extensions prefs magnifier-toolbar@manor7777.github.io
+```
+
+### Keyboard shortcuts
+
+[`scripts/magnify`](scripts/magnify) is a small helper that does that, plus keyboard zoom:
 
 ```bash
 install -Dm755 scripts/magnify ~/.local/bin/magnify
