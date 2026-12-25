@@ -12,5 +12,11 @@
       <summary>Show panel icon</summary>
       <description>Show an icon in the panel that turns the magnifier on and off.</description>
     </key>
+    <key name="last-factor" type="d">
+      <range min="1.0" max="32.0"/>
+      <default>2.0</default>
+      <summary>Last magnification</summary>
+      <description>The last zoom factor above 100 %, restored by the 1:1 toggle. Stored so it survives the extension being disabled and re-enabled (e.g. on screen lock).</description>
+    </key>
   </schema>
 </schemalist>

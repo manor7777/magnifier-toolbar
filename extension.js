@@ -15,10 +15,18 @@ const VIEWS = [
     {label: 'Docked',      lens: false, pos: 'top-half'},
 ];
 
+// Zoom stops: finer when low, coarser when high (like Windows' 25% -> 100%).
+// Zooming in and out walk the same ladder, so + then − always returns to where you were.
+// Keep in sync with STOPS in scripts/magnify.
+const STOPS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5];
+for (let s = 4; s <= MAX; s++) STOPS.push(s);
+const EPS = 1e-6;
+
+// Next stop strictly above (dir > 0) or below (dir < 0) f; a factor set elsewhere
+// (e.g. 2.2 from Settings) snaps to the neighbouring stop in the requested direction.
 function stepFor(f, dir) {
-    // finer steps when low, coarser when high (like Windows' 25% -> 100%)
-    const s = f < 2 ? 0.25 : f < 4 ? 0.5 : 1.0;
-    return dir > 0 ? f + s : f - s;
+    if (dir > 0) return STOPS.find(s => s > f + EPS) ?? MAX;
+    return STOPS.findLast(s => s < f - EPS) ?? MIN;
 }
 
 // Optional panel icon: click (or Enter/Space) turns the magnifier on and off.
@@ -68,7 +76,9 @@ export default class MagnifierToolbar extends Extension {
             return b;
         };
 
-        this._actor = new St.BoxLayout({style_class: 'mag-toolbar', reactive: true, visible: false});
+        // Starts hidden and transparent: it is only shown at full opacity once _place() has
+        // positioned it, so it never flashes at (0, 0).
+        this._actor = new St.BoxLayout({style_class: 'mag-toolbar', reactive: true, visible: false, opacity: 0});
         this._grip = new St.Label({text: '⠿', style_class: 'mag-grip', reactive: true, track_hover: true,
             y_align: Clutter.ActorAlign.CENTER});
         this._actor.add_child(this._grip);
@@ -101,6 +111,8 @@ export default class MagnifierToolbar extends Extension {
         this._ids.push([Main.layoutManager, Main.layoutManager.connect('monitors-changed', () => {
             if (this._positioned && this._actor) this._place();
         })]);
+        // Persisted, because extensions are disabled/re-enabled on every screen lock.
+        this._lastFactor = this._settings.get_double('last-factor');
         this._ids.push([this._settings, this._settings.connect('changed::show-panel-icon', () => this._syncPanelIcon())]);
         this._syncPanelIcon();
         this._sync();
@@ -141,7 +153,7 @@ export default class MagnifierToolbar extends Extension {
         const on = !this._app.get_boolean('screen-magnifier-enabled');
         // At 100% turning it on would look like nothing happened
         if (on && this._mag.get_double('mag-factor') <= MIN)
-            this._mag.set_double('mag-factor', this._lastFactor ?? 1.5);
+            this._mag.set_double('mag-factor', this._lastFactor > MIN ? this._lastFactor : 2.0);
         this._app.set_boolean('screen-magnifier-enabled', on);
     }
 
@@ -181,12 +193,15 @@ export default class MagnifierToolbar extends Extension {
         if (!on) return;
         this._refresh();
         if (!this._positioned) {
+            // Visible (so it is mapped and styled and has a real preferred size) but still
+            // at opacity 0 until the idle callback has placed it.
             if (this._idle) GLib.source_remove(this._idle);
             this._idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                 this._idle = 0;
                 if (!this._actor) return GLib.SOURCE_REMOVE;
                 this._place();
                 this._positioned = true;
+                this._actor.opacity = 255;
                 return GLib.SOURCE_REMOVE;
             });
         }
@@ -240,7 +255,10 @@ export default class MagnifierToolbar extends Extension {
     _refresh() {
         if (!this._actor) return;
         const f = this._mag.get_double('mag-factor');
-        if (f > MIN) this._lastFactor = f;           // remember the last real magnification
+        if (f > MIN && Math.abs(f - this._lastFactor) > EPS) {   // remember the last real magnification
+            this._lastFactor = f;
+            this._settings.set_double('last-factor', f);
+        }
         if (f > MIN) this._toggleBtn.remove_style_class_name('mag-on');
         else this._toggleBtn.add_style_class_name('mag-on');   // highlighted = paused at 100%
         this._zoomLabel.text = `${Math.round(f * 100)}%`;
@@ -252,7 +270,7 @@ export default class MagnifierToolbar extends Extension {
     _toggleZoom() {
         const f = this._mag.get_double('mag-factor');
         if (f > MIN) this._mag.set_double('mag-factor', MIN);
-        else this._mag.set_double('mag-factor', this._lastFactor ?? 2.0);
+        else this._mag.set_double('mag-factor', this._lastFactor > MIN ? this._lastFactor : 2.0);
     }
 
     _zoom(dir) {
